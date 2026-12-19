@@ -15,8 +15,8 @@ After creating a stable `vX.Y.Z` tag:
 6. install the package in a disposable or recoverable session before
    publishing it.
 
-The `v0.2.0` archive has SHA-256 digest
-`b0bdf4d1ec09b2da367fea9a1c5492783341f45de4b00265241a43fc27ab8c67`. This
+The `v0.3.0` archive has SHA-256 digest
+`2b795ea4a1ef23b81f911cfe7a318a7e0ef64f05aedd0e024cd45f13e75b4010`. This
 recipe installs both binaries in `/usr/bin` and the three examples in
 `/usr/share/amorphis/examples/`. Install `playerctl` separately to use
 the optional MPRIS playback rules.

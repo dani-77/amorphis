@@ -2,7 +2,7 @@
 
 `PKGBUILD`, `.SRCINFO`, and `amorphis.pam` form the source package for the
 Arch User Repository. The recipe downloads the archive from the signed
-`v0.2.0` tag, checks its digest, and runs the Rust test suite. It installs
+`v0.3.0` tag, checks its digest, and runs the Rust test suite. It installs
 both binaries in `/usr/bin`, the examples in `/usr/share/amorphis/examples/`,
 and the PAM policy as `/etc/pam.d/amorphis`. Install `playerctl` separately
 to use the optional MPRIS playback rules.
