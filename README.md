@@ -122,6 +122,16 @@ timeout = 300
 command = "amorphis"
 ```
 
+An optional `[suspend]` table runs a command before the machine suspends, on
+both X11 and Wayland, and takes the same three command keys. It needs logind
+or elogind. The daemon holds the suspend back until the command exits, or for
+two seconds if it keeps running, as lockers do:
+
+```toml
+[suspend]
+command = "amorphis"
+```
+
 Start `amorphis-idle` once in your session startup. Wayland requires the
 compositor's `ext-idle-notify-v1` protocol; X11 requires MIT-SCREEN-SAVER.
 Missing protocols are reported as errors. Idle detection runs independently of

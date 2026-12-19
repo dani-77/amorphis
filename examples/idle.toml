@@ -4,6 +4,11 @@
 timeout = 300
 command = "amorphis"
 
+# Optional: lock before suspending (needs logind or elogind). command_x11 and
+# command_wayland work here too.
+# [suspend]
+# command = "amorphis"
+
 # Optional inhibition settings.
 # [inhibit]
 # Accept org.freedesktop.ScreenSaver requests on the session bus.

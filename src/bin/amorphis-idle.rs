@@ -1,4 +1,4 @@
-use amorphis::idle::{self, IdleState, dbus, inhibit, media, wayland};
+use amorphis::idle::{self, IdleState, dbus, inhibit, media, suspend, wayland};
 use amorphis::session::{self, Session};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
 use std::ffi::OsString;
@@ -97,6 +97,9 @@ fn run_daemon() -> Result<(), String> {
     inhibit::listen(session, &handle)?;
     if config.dbus {
         dbus::listen(&handle)?;
+    }
+    if let Some(command) = config.suspend_command {
+        suspend::listen(command)?;
     }
     let playing = media::watch(&config.players, &handle)?;
     let state = IdleState::new(config.rules, playing);

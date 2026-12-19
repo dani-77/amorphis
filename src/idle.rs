@@ -3,12 +3,13 @@
 use crate::session::Session;
 use serde::Deserialize;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command};
 use std::time::Instant;
 
 pub mod dbus;
 pub mod inhibit;
 pub mod media;
+pub mod suspend;
 pub mod wayland;
 
 #[derive(Debug, Deserialize)]
@@ -27,6 +28,15 @@ struct Config {
     rule: Vec<Rule>,
     #[serde(default)]
     inhibit: InhibitConfig,
+    suspend: Option<SuspendConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SuspendConfig {
+    command: Option<String>,
+    command_x11: Option<String>,
+    command_wayland: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -42,6 +52,7 @@ pub struct IdleConfig {
     pub rules: Vec<ActiveRule>,
     pub players: Vec<String>,
     pub dbus: bool,
+    pub suspend_command: Option<String>,
 }
 
 pub struct IdleState {
@@ -177,11 +188,12 @@ fn parse(source: &str, session: Session) -> Result<IdleConfig, String> {
                         u32::MAX / 1000
                     )
                 })?;
-            let command = match session {
-                Session::X11 => rule.command_x11.or(rule.command),
-                Session::Wayland => rule.command_wayland.or(rule.command),
-            }
-            .filter(|s| !s.trim().is_empty())
+            let command = select_command(
+                session,
+                rule.command,
+                rule.command_x11,
+                rule.command_wayland,
+            )
             .ok_or_else(|| format!("rule {}: no command for {}", index + 1, session.name()))?;
             if rule
                 .resume_command
@@ -198,34 +210,93 @@ fn parse(source: &str, session: Session) -> Result<IdleConfig, String> {
             })
         })
         .collect::<Result<_, String>>()?;
+    let suspend_command = config
+        .suspend
+        .map(|suspend| {
+            select_command(
+                session,
+                suspend.command,
+                suspend.command_x11,
+                suspend.command_wayland,
+            )
+            .ok_or_else(|| format!("suspend: no command for {}", session.name()))
+        })
+        .transpose()?;
     Ok(IdleConfig {
         rules,
         players: config.inhibit.players,
         dbus: config.inhibit.dbus,
+        suspend_command,
     })
 }
 
-fn spawn(command: &str) {
-    match Command::new("sh").arg("-c").arg(command).spawn() {
-        Ok(mut child) => {
-            let command = command.to_owned();
-            std::thread::spawn(move || match child.wait() {
-                Ok(status) if !status.success() => {
-                    eprintln!("amorphis-idle: command {command:?} exited with {status}")
-                }
-                Err(error) => {
-                    eprintln!("amorphis-idle: could not reap command {command:?}: {error}")
-                }
-                _ => {}
-            });
-        }
-        Err(error) => eprintln!("amorphis-idle: could not launch {command:?}: {error}"),
+/// A session-specific command takes priority over the generic one.
+fn select_command(
+    session: Session,
+    generic: Option<String>,
+    x11: Option<String>,
+    wayland: Option<String>,
+) -> Option<String> {
+    match session {
+        Session::X11 => x11,
+        Session::Wayland => wayland,
     }
+    .or(generic)
+    .filter(|command| !command.trim().is_empty())
+}
+
+fn spawn(command: &str) {
+    if let Some(child) = launch(command) {
+        reap(command, child);
+    }
+}
+
+fn launch(command: &str) -> Option<Child> {
+    Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .spawn()
+        .inspect_err(|error| eprintln!("amorphis-idle: could not launch {command:?}: {error}"))
+        .ok()
+}
+
+/// Waits for the command in its own thread, so it never blocks the daemon.
+fn reap(command: &str, mut child: Child) {
+    let command = command.to_owned();
+    std::thread::spawn(move || match child.wait() {
+        Ok(status) if !status.success() => {
+            eprintln!("amorphis-idle: command {command:?} exited with {status}")
+        }
+        Err(error) => {
+            eprintln!("amorphis-idle: could not reap command {command:?}: {error}")
+        }
+        _ => {}
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selects_the_suspend_command_for_each_session() {
+        let rule = "[[rule]]\ntimeout = 300\ncommand = 'amorphis'\n";
+        let suspend = |source: &str, session| {
+            parse(&format!("{rule}{source}"), session).map(|config| config.suspend_command)
+        };
+        assert_eq!(suspend("", Session::X11), Ok(None));
+        let both = "[suspend]\ncommand = 'amorphis'\ncommand_wayland = 'frost lock'";
+        assert_eq!(suspend(both, Session::X11), Ok(Some("amorphis".into())));
+        assert_eq!(
+            suspend(both, Session::Wayland),
+            Ok(Some("frost lock".into()))
+        );
+        let x11_only = "[suspend]\ncommand_x11 = 'slock'";
+        assert_eq!(suspend(x11_only, Session::X11), Ok(Some("slock".into())));
+        assert!(suspend(x11_only, Session::Wayland).is_err());
+        assert!(suspend("[suspend]\ncommand = ' '", Session::X11).is_err());
+        assert!(suspend("[suspend]\ntimeout = 5", Session::X11).is_err());
+    }
     #[test]
     fn selects_session_command_and_validates_timeout() {
         let source = "[[rule]]\ntimeout = 300\ncommand = 'amorphis'\ncommand_x11 = 'slock'\ncommand_wayland = 'kantele-locker'";

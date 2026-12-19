@@ -141,6 +141,22 @@ Em X11 usa MIT-SCREEN-SAVER; em Wayland precisa de `ext-idle-notify-v1` e
 respeita os inibidores nativos do compositor. Quando faltar um protocolo
 necessário, termina com uma mensagem de erro.
 
+### Bloquear antes de suspender
+
+Acrescenta este bloco a `idle.toml` para correr um comando antes de a máquina
+suspender, por exemplo ao fechar a tampa de um portátil:
+
+```toml
+[suspend]
+command = "amorphis"
+```
+
+Funciona em X11 e Wayland e aceita também `command_x11` e `command_wayland`,
+com a mesma precedência das regras. Precisa de logind ou elogind; sem eles, o
+daemon escreve o erro em `stderr` e continua a aplicar as regras normais. A
+suspensão espera que o comando termine ou, se ele continuar a correr como
+fazem os lockers, dois segundos. As inibições não se aplicam a este comando.
+
 ### Inibir durante a reprodução
 
 Acrescenta este bloco a `idle.toml`, mantendo as tuas regras `[[rule]]`:
