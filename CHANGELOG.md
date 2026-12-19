@@ -2,6 +2,17 @@
 
 All notable changes to Amorphis will be documented in this file.
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- Run a command before the machine suspends with the optional `[suspend]`
+  table in `idle.toml`, for example to lock when a laptop lid is closed. It
+  works on X11 and Wayland, accepts `command`, `command_x11`, and
+  `command_wayland`, and needs logind or elogind. `amorphis-idle` holds the
+  suspend back until the command exits, or for two seconds if it keeps
+  running, as lockers do.
+
 ## [0.2.0] - 2026-11-23
 
 ### Added
@@ -54,5 +65,6 @@ All notable changes to Amorphis will be documented in this file.
   from surface creation. This prevents keyboard-focus races seen on SomeWM
   2.1.0 while preserving compositor-specific lock-confirmation ordering.
 
+[0.3.0]: https://github.com/dani-77/amorphis/releases/tag/v0.3.0
 [0.2.0]: https://github.com/dani-77/amorphis/releases/tag/v0.2.0
 [0.1.0]: https://github.com/dani-77/amorphis/releases/tag/v0.1.0
