@@ -442,9 +442,9 @@ dependencies = [
 
 [[package]]
 name = "pam-client2"
-version = "0.5.5"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "407daa00f98b05147dbbaa6d2f6bce574e76794fa4952a5b38764681a23dde5f"
+checksum = "1b5ccccd7ec3047ba2347dfcff28cd57ba39613da9143c4364038ffb32d82fc3"
 dependencies = [
  "bitflags",
  "libc",

@@ -9,7 +9,11 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const PAM_SERVICE: &str = "amorphis";
+#[cfg(not(target_os = "freebsd"))]
 const PAM_SERVICE_FILE: &str = "/etc/pam.d/amorphis";
+/// Policies of installed programs live here. OpenPAM also reads /etc/pam.d.
+#[cfg(target_os = "freebsd")]
+const PAM_SERVICE_FILE: &str = "/usr/local/etc/pam.d/amorphis";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -107,10 +111,15 @@ fn run_wayland(background: Option<StaticBackground>) -> ExitCode {
     }
 }
 
+fn pam_service_installed() -> bool {
+    Path::new(PAM_SERVICE_FILE).is_file()
+        || cfg!(target_os = "freebsd") && Path::new("/etc/pam.d/amorphis").is_file()
+}
+
 fn lock_identity() -> Option<String> {
     // Avoid entering a session lock that can never authenticate merely because
     // the distribution-specific PAM policy has not yet been installed.
-    if !Path::new(PAM_SERVICE_FILE).is_file() {
+    if !pam_service_installed() {
         eprintln!("amorphis: refusing to lock: PAM service {PAM_SERVICE_FILE} is not installed");
         return None;
     }

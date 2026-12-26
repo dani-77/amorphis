@@ -19,6 +19,15 @@ Void Linux, install it with:
 sudo install -o root -g root -m 0644 contrib/pam/amorphis.void /etc/pam.d/amorphis
 ```
 
+On FreeBSD, an ordinary user cannot check a password without the setuid helper
+from the `unix-selfauth-helper` package, the one other lockers use there. Install
+the package and then the policy, under `/usr/local`:
+
+```sh
+sudo pkg install unix-selfauth-helper
+sudo install -o root -g wheel -m 0644 contrib/pam/amorphis.freebsd /usr/local/etc/pam.d/amorphis
+```
+
 Debian-family systems commonly use:
 
 ```pam

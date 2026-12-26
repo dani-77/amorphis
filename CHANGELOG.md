@@ -2,6 +2,12 @@
 
 All notable changes to Amorphis will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Build and run on FreeBSD, with a PAM policy that uses `unix-selfauth-helper`.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

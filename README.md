@@ -66,6 +66,23 @@ sudo install -o root -g root -m0644 \
 </details>
 
 <details>
+<summary><b>FreeBSD</b></summary>
+
+Experimental, tried on FreeBSD 14.5. As root:
+
+```sh
+pkg install rust pkgconf libxkbcommon libxcb wayland unix-selfauth-helper
+make install
+install -o root -g wheel -m 0644 \
+  contrib/pam/amorphis.freebsd /usr/local/etc/pam.d/amorphis
+```
+
+Do not leave out `unix-selfauth-helper`: without it no password can unlock the
+screen. `amorphis-idle` needs `XDG_RUNTIME_DIR`, and its `[suspend]` table does
+nothing because there is no logind.
+</details>
+
+<details>
 <summary><b>Build from source (other distributions)</b></summary>
 
 Amorphis needs a Rust toolchain plus development headers for PAM, XKB Common,

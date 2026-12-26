@@ -12,11 +12,11 @@ const MAX_PASSWD_BUFFER: usize = 1024 * 1024;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HardeningError {
     CoreLimit(i32),
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     Dumpable(i32),
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     NoNewPrivs,
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     NoNewPrivsCheck(i32),
 }
 
@@ -24,15 +24,15 @@ impl fmt::Display for HardeningError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::CoreLimit(code) => write!(f, "could not disable core dumps (errno {code})"),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             Self::Dumpable(code) => {
                 write!(f, "could not disable process dumpability (errno {code})")
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             Self::NoNewPrivs => f.write_str(
                 "NoNewPrivs is active; PAM may need a privileged helper, so locking is unsafe",
             ),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             Self::NoNewPrivsCheck(code) => {
                 write!(
                     f,
@@ -62,6 +62,17 @@ pub fn harden_process() -> Result<(), HardeningError> {
         }
     }
 
+    #[cfg(target_os = "freebsd")]
+    {
+        // The same reason: unix-selfauth-helper is setuid.
+        let mut status: libc::c_int = 0;
+        procctl(libc::PROC_NO_NEW_PRIVS_STATUS, &mut status)
+            .map_err(HardeningError::NoNewPrivsCheck)?;
+        if status == libc::PROC_NO_NEW_PRIVS_ENABLE {
+            return Err(HardeningError::NoNewPrivs);
+        }
+    }
+
     let limit = libc::rlimit {
         rlim_cur: 0,
         rlim_max: 0,
@@ -80,7 +91,33 @@ pub fn harden_process() -> Result<(), HardeningError> {
             return Err(HardeningError::Dumpable(last_errno()));
         }
     }
+    #[cfg(target_os = "freebsd")]
+    {
+        // Neither core dumps nor debuggers. Programs PAM runs are not affected.
+        let mut control: libc::c_int = libc::PROC_TRACE_CTL_DISABLE;
+        procctl(libc::PROC_TRACE_CTL, &mut control).map_err(HardeningError::Dumpable)?;
+    }
     Ok(())
+}
+
+/// Applies a command that takes one integer to this process.
+#[cfg(target_os = "freebsd")]
+fn procctl(command: libc::c_int, value: &mut libc::c_int) -> Result<(), i32> {
+    // SAFETY: the callers only use commands whose argument is one `int`, and
+    // `value` is a valid one for the duration of the call.
+    let result = unsafe {
+        libc::procctl(
+            libc::P_PID,
+            libc::getpid().into(),
+            command,
+            ptr::from_mut(value).cast(),
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(last_errno())
+    }
 }
 
 fn last_errno() -> i32 {

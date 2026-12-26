@@ -158,7 +158,7 @@ impl Drop for SecretBuffer {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn lock_memory(bytes: &[u8]) -> bool {
     // SAFETY: `bytes` is a live allocation for exactly `len` bytes and remains
     // at the same address for the lifetime of SecretBuffer. `mlock` retains no
@@ -166,12 +166,12 @@ fn lock_memory(bytes: &[u8]) -> bool {
     unsafe { libc::mlock(bytes.as_ptr().cast(), bytes.len()) == 0 }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
 fn lock_memory(_bytes: &[u8]) -> bool {
     false
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn unlock_memory(bytes: &[u8]) {
     // SAFETY: this is the same live allocation and length previously passed
     // to a successful `mlock`. The allocation is released only after return.
@@ -180,7 +180,7 @@ fn unlock_memory(bytes: &[u8]) {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
 fn unlock_memory(_bytes: &[u8]) {}
 
 fn wipe(bytes: &mut [u8]) {

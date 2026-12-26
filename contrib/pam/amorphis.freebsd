@@ -1,0 +1,4 @@
+# PAM policy for Amorphis on FreeBSD.
+# Needs the unix-selfauth-helper package: without it no password can unlock.
+auth include unix-selfauth
+account include unix-selfauth

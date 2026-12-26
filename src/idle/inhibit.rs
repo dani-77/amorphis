@@ -10,6 +10,7 @@ use std::ffi::OsString;
 use std::hash::{Hash, Hasher};
 use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
+#[cfg(not(target_os = "freebsd"))]
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::time::Duration;
@@ -42,15 +43,26 @@ fn address(session: Session) -> io::Result<SocketAddr> {
             server.hash(&mut hash);
         }
     }
-    SocketAddr::from_abstract_name(format!(
+    let name = format!(
         "amorphis-idle-{}-{}-{:016x}",
         uid(),
         session.name(),
         hash.finish()
-    ))
+    );
+    #[cfg(not(target_os = "freebsd"))]
+    return SocketAddr::from_abstract_name(name);
+    // There are no abstract sockets here.
+    #[cfg(target_os = "freebsd")]
+    {
+        let directory = std::env::var_os("XDG_RUNTIME_DIR")
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+        SocketAddr::from_pathname(std::path::Path::new(&directory).join(name))
+    }
 }
 
-fn check_peer(stream: &UnixStream) -> io::Result<()> {
+#[cfg(not(target_os = "freebsd"))]
+fn peer_uid(stream: &UnixStream) -> io::Result<libc::uid_t> {
     let mut credentials = std::mem::MaybeUninit::<libc::ucred>::uninit();
     let mut size = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     // SAFETY: getsockopt writes at most size bytes to the supplied buffer.
@@ -66,16 +78,54 @@ fn check_peer(stream: &UnixStream) -> io::Result<()> {
     if result < 0 {
         return Err(io::Error::last_os_error());
     }
+    if size as usize != std::mem::size_of::<libc::ucred>() {
+        return Err(io::Error::other("incomplete peer credentials"));
+    }
     // SAFETY: a successful SO_PEERCRED call with the full size initialized ucred.
-    if size as usize != std::mem::size_of::<libc::ucred>()
-        || unsafe { credentials.assume_init() }.uid != uid()
-    {
+    Ok(unsafe { credentials.assume_init() }.uid)
+}
+
+#[cfg(target_os = "freebsd")]
+fn peer_uid(stream: &UnixStream) -> io::Result<libc::uid_t> {
+    let mut uid = 0;
+    let mut gid = 0;
+    // SAFETY: both pointers are valid for the duration of the call.
+    if unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(uid)
+}
+
+fn check_peer(stream: &UnixStream) -> io::Result<()> {
+    if peer_uid(stream)? != uid() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "idle inhibitor peer is not from the current user",
         ));
     }
     Ok(())
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn bind(address: &SocketAddr) -> io::Result<UnixListener> {
+    UnixListener::bind_addr(address)
+}
+
+/// A socket file outlives its daemon, so one nobody answers is replaced.
+#[cfg(target_os = "freebsd")]
+fn bind(address: &SocketAddr) -> io::Result<UnixListener> {
+    match UnixListener::bind_addr(address) {
+        Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
+            let stale = UnixStream::connect_addr(address)
+                .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused);
+            let Some(path) = address.as_pathname().filter(|_| stale) else {
+                return Err(error);
+            };
+            std::fs::remove_file(path)?;
+            UnixListener::bind_addr(address)
+        }
+        result => result,
+    }
 }
 
 pub fn connect(session: Session) -> io::Result<UnixStream> {
@@ -91,7 +141,7 @@ pub fn connect(session: Session) -> io::Result<UnixStream> {
 }
 
 pub fn listen(session: Session, handle: &LoopHandle<'_, IdleState>) -> Result<(), String> {
-    let listener = UnixListener::bind_addr(&address(session).map_err(|e| e.to_string())?)
+    let listener = bind(&address(session).map_err(|e| e.to_string())?)
         .map_err(|error| format!("idle inhibitor socket: {error}"))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let register_stream = handle.downgrade();
