@@ -2,7 +2,7 @@
 
 All notable changes to Amorphis will be documented in this file.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-26
 
 ### Added
 
@@ -71,6 +71,7 @@ All notable changes to Amorphis will be documented in this file.
   from surface creation. This prevents keyboard-focus races seen on SomeWM
   2.1.0 while preserving compositor-specific lock-confirmation ordering.
 
+[0.4.0]: https://github.com/dani-77/amorphis/releases/tag/v0.4.0
 [0.3.0]: https://github.com/dani-77/amorphis/releases/tag/v0.3.0
 [0.2.0]: https://github.com/dani-77/amorphis/releases/tag/v0.2.0
 [0.1.0]: https://github.com/dani-77/amorphis/releases/tag/v0.1.0
